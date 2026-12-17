@@ -1,0 +1,1557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Memory Challenge — Assembly Hall Game & Projector Dashboard</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- QRCode.js CDN for crisp scannable QR codes -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          animation: {
+            'flash-in': 'flashIn 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
+            'fade-in': 'fadeIn 0.25s ease-out',
+            'pulse-soft': 'pulseSoft 2s infinite',
+          },
+          keyframes: {
+            flashIn: {
+              '0%': { opacity: '0', transform: 'scale(0.8)' },
+              '100%': { opacity: '1', transform: 'scale(1)' },
+            },
+            fadeIn: {
+              '0%': { opacity: '0', transform: 'translateY(8px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' },
+            },
+            pulseSoft: {
+              '0%, 100%': { opacity: '1' },
+              '50%': { opacity: '0.6' },
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    /* Make QR code canvas/img crisp and centered */
+    #qrcode-container img, #qrcode-container canvas {
+      margin: 0 auto;
+      border-radius: 12px;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+
+  <!-- Toast Notification Container (replaces alert()) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[70] flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
+
+  <!-- Custom Confirm Modal (replaces confirm()) -->
+  <div id="confirm-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 animate-fade-in">
+      <h3 id="confirm-modal-title" class="text-lg font-bold text-slate-900 mb-2">Confirm Action</h3>
+      <p id="confirm-modal-message" class="text-sm text-slate-600 mb-6">Are you sure you want to proceed?</p>
+      <div class="flex items-center justify-end gap-3">
+        <button id="confirm-modal-cancel" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">Cancel</button>
+        <button id="confirm-modal-ok" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 transition">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Teacher Access PIN Modal -->
+  <div id="teacher-auth-modal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full p-6 animate-fade-in">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Projector / Teacher Access</h3>
+          <p class="text-xs text-slate-500">Default Admin PIN: <span class="font-mono font-bold text-indigo-600">ADMIN</span></p>
+        </div>
+      </div>
+      <input id="teacher-code-input" type="password" placeholder="Enter PIN (default: ADMIN)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 mb-4" />
+      <div class="flex items-center justify-between gap-2">
+        <button id="teacher-auth-demo-btn" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">Quick Demo Unlock</button>
+        <div class="flex gap-2">
+          <button id="teacher-auth-cancel" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Cancel</button>
+          <button id="teacher-auth-submit" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition">Unlock</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULLSCREEN QR CODE MODAL (For Assembly Hall Projector) -->
+  <div id="qr-modal" class="fixed inset-0 z-[65] hidden items-center justify-center bg-slate-950/90 backdrop-blur-md p-4">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-xl w-full p-6 sm:p-8 text-center animate-fade-in relative">
+      <button id="btn-close-qr" class="absolute top-4 right-4 w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xl flex items-center justify-center transition">×</button>
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold uppercase tracking-wider mb-3">
+        Assembly Hall Join Code
+      </span>
+      <h2 class="text-2xl sm:text-3xl font-black text-slate-900 mb-1">Scan to Join Memory Challenge</h2>
+      <p class="text-sm text-slate-500 mb-5">Point your phone camera at the QR code below. Room: <span id="qr-room-label" class="font-mono font-bold text-indigo-600">HALL-101</span></p>
+
+      <div class="p-5 bg-white rounded-2xl border-2 border-slate-200 inline-block shadow-inner mb-5">
+        <div id="qrcode-container" class="w-[240px] h-[240px] flex items-center justify-center"></div>
+      </div>
+
+      <!-- Editable URL Override -->
+      <div class="text-left bg-slate-50 border border-slate-200 rounded-2xl p-3.5 mb-4">
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Student Join URL (Override with Netlify / GitHub Pages link)</label>
+        <div class="flex gap-2">
+          <input id="qr-url-input" type="url" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button id="btn-update-qr" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition shrink-0">Update QR</button>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-center gap-3">
+        <button id="btn-copy-qr-url" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition flex items-center gap-2">
+          Copy Join Link
+        </button>
+        <span class="text-sm font-bold text-slate-700 bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2.5 rounded-xl">
+          <span id="qr-live-joined">0</span> Joined Live
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULLSCREEN PROJECTOR BIG-SCREEN PLAYBACK OVERLAY -->
+  <div id="projector-playback-modal" class="fixed inset-0 z-[65] hidden flex-col bg-slate-950 text-white">
+    <div class="flex items-center justify-between px-6 py-4 bg-slate-900/90 border-b border-slate-800">
+      <div class="flex items-center gap-3">
+        <span class="px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-bold uppercase tracking-wider">Big Screen Playback</span>
+        <span class="text-sm font-semibold text-slate-300" id="projector-mode-label">Flashing Objects</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <button id="btn-projector-unlock-recall" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition">
+          Unlock Recall on Phones →
+        </button>
+        <button id="btn-close-projector-playback" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm transition">
+          Exit Fullscreen
+        </button>
+      </div>
+    </div>
+
+    <div class="flex-1 flex flex-col items-center justify-center p-6 sm:p-10">
+      <!-- Projector Flashing Sequence -->
+      <div id="proj-flash-wrap" class="w-full max-w-4xl text-center">
+        <div id="proj-flash-ready">
+          <div class="text-7xl mb-5">🎬</div>
+          <h2 class="text-3xl sm:text-5xl font-black mb-3">Eyes on the Big Screen!</h2>
+          <p class="text-lg text-slate-300 mb-8"><span id="proj-total-count" class="text-indigo-400 font-bold">15</span> objects will flash one by one for <span id="proj-duration-label" class="text-white font-bold">1.5s</span> each.</p>
+          <button id="btn-proj-start-flash" class="px-10 py-5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xl shadow-2xl transition transform hover:scale-105">
+            Start Flashing Sequence ▶
+          </button>
+        </div>
+
+        <div id="proj-flash-active" class="hidden">
+          <div id="proj-flash-emoji" class="text-[110px] sm:text-[150px] leading-none mb-6 animate-flash-in">🍎</div>
+          <div id="proj-flash-label" class="text-5xl sm:text-7xl font-black tracking-tight animate-flash-in">Apple</div>
+          <div class="mt-12 max-w-xl mx-auto">
+            <div class="flex justify-between text-sm text-slate-300 font-bold mb-2">
+              <span>Progress</span>
+              <span id="proj-flash-counter">1 / 15</span>
+            </div>
+            <div class="w-full h-3.5 bg-white/15 rounded-full overflow-hidden">
+              <div id="proj-flash-bar" class="h-full bg-indigo-400 rounded-full transition-all duration-300" style="width: 6%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="proj-flash-done" class="hidden">
+          <div class="text-7xl mb-4">✅</div>
+          <h2 class="text-4xl sm:text-5xl font-black mb-3">Sequence Complete!</h2>
+          <p class="text-lg text-slate-300 mb-8">Unlock the recall box on every student's phone now.</p>
+          <div class="flex flex-wrap items-center justify-center gap-4">
+            <button id="btn-proj-replay" class="px-7 py-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base transition">Replay Sequence ↺</button>
+            <button id="btn-proj-done-unlock" class="px-9 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-lg transition">Unlock Recall on Phones →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Projector YouTube Embed -->
+      <div id="proj-youtube-wrap" class="hidden w-full max-w-5xl">
+        <div class="aspect-video w-full rounded-3xl overflow-hidden bg-black border border-slate-800 shadow-2xl">
+          <iframe id="proj-youtube-iframe" class="w-full h-full" src="" title="Big Screen Memory Video" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <button id="nav-home-btn" class="flex items-center gap-2.5 group text-left">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+          </svg>
+        </div>
+        <div>
+          <span class="block text-base sm:text-lg font-extrabold tracking-tight text-slate-900 leading-none">Memory Challenge</span>
+          <span class="hidden sm:block text-[11px] font-medium text-slate-500 mt-0.5">Assembly Hall Live Edition</span>
+        </div>
+      </button>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+          <span id="header-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse-soft"></span>
+          Room: <span id="header-room-code" class="font-mono font-bold">HALL-101</span>
+        </div>
+        <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <button id="switch-student-btn" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm">
+            Student View
+          </button>
+          <button id="switch-teacher-btn" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+            Teacher / Projector
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ==================== LANDING PAGE ==================== -->
+    <section id="view-landing" class="animate-fade-in max-w-4xl mx-auto pt-4">
+      <div class="text-center mb-10">
+        <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold uppercase tracking-wider mb-4">
+          Built for 50–60 Students + Projector Screen
+        </span>
+        <h1 class="text-3xl sm:text-5xl font-black tracking-tight text-slate-900 mb-4 leading-tight">
+          Scan. Watch. <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-violet-600">Recall Live.</span>
+        </h1>
+        <p class="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto">
+          Project the QR code and video on the big screen. Students join on their phones, recall every object when unlocked, and the entire hall's progress updates live.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+        <div class="bg-white rounded-3xl border border-slate-200 p-7 shadow-sm hover:shadow-md hover:border-indigo-300 transition flex flex-col">
+          <div class="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-5 text-2xl">📱</div>
+          <h2 class="text-2xl font-bold text-slate-900 mb-2">Student View (Phone)</h2>
+          <p class="text-sm text-slate-600 mb-6 flex-1">
+            Enter your name and roll number to join the hall lobby. Your phone will automatically unlock the recall box when the host starts!
+          </p>
+          <button id="landing-student-btn" class="w-full py-3.5 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm transition">
+            Join on Phone →
+          </button>
+        </div>
+
+        <div class="bg-white rounded-3xl border border-slate-200 p-7 shadow-sm hover:shadow-md hover:border-violet-300 transition flex flex-col">
+          <div class="w-14 h-14 rounded-2xl bg-violet-100 text-violet-600 flex items-center justify-center mb-5 text-2xl">🖥️</div>
+          <h2 class="text-2xl font-bold text-slate-900 mb-2">Teacher / Projector Dashboard</h2>
+          <p class="text-sm text-slate-600 mb-6 flex-1">
+            Show the fullscreen QR code, control the 4 live stages, play the flashing objects on the big screen, and edit the master object list anytime.
+          </p>
+          <button id="landing-teacher-btn" class="w-full py-3.5 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-sm transition">
+            Open Projector Dashboard
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-center gap-2 text-xs text-slate-500">
+        <span id="auth-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span id="auth-status-text">Initializing live classroom sync...</span>
+      </div>
+    </section>
+
+    <!-- ==================== TEACHER / PROJECTOR DASHBOARD ==================== -->
+    <section id="view-teacher" class="hidden animate-fade-in space-y-6">
+
+      <!-- Top Action Header -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-2xl font-black text-slate-900">Assembly Hall Dashboard</h1>
+            <span id="teacher-stage-pill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold uppercase">
+              Stage 1: Lobby Open
+            </span>
+          </div>
+          <p class="text-sm text-slate-500 mt-1">
+            Room: <span id="teacher-display-room-code" class="font-mono font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">HALL-101</span>
+            · Sync: <span id="sync-mode-label" class="font-semibold text-slate-700">Live</span>
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-show-qr" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 4h2m4-4h-6v6h6v-6z"/></svg>
+            Show QR Code
+          </button>
+          <button id="btn-open-big-screen" class="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-2">
+            🎬 Big Screen Video
+          </button>
+          <button id="btn-export-csv" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold transition">
+            Export CSV
+          </button>
+          <button id="btn-reset-session" class="px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-bold transition">
+            Reset Round
+          </button>
+        </div>
+      </div>
+
+      <!-- LIVE 4-STAGE ASSEMBLY HALL CONTROLS -->
+      <div class="bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-md text-white">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Live Assembly Hall Stage Controls</span>
+          <span class="text-xs text-slate-400">Every student's phone reacts instantly</span>
+        </div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <button id="stage-btn-lobby" data-stage="lobby" class="stage-ctrl-btn p-3.5 rounded-xl border-2 text-left transition bg-indigo-600 border-indigo-400 text-white">
+            <span class="block text-[11px] font-bold uppercase opacity-80">Stage 1</span>
+            <span class="block text-sm font-extrabold mt-0.5">Lobby (Open Join)</span>
+          </button>
+          <button id="stage-btn-watch" data-stage="watch" class="stage-ctrl-btn p-3.5 rounded-xl border-2 text-left transition bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-500">
+            <span class="block text-[11px] font-bold uppercase opacity-80">Stage 2</span>
+            <span class="block text-sm font-extrabold mt-0.5">Watch Big Screen</span>
+          </button>
+          <button id="stage-btn-recall" data-stage="recall" class="stage-ctrl-btn p-3.5 rounded-xl border-2 text-left transition bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-500">
+            <span class="block text-[11px] font-bold uppercase opacity-80">Stage 3</span>
+            <span class="block text-sm font-extrabold mt-0.5">Unlock Recall</span>
+          </button>
+          <button id="stage-btn-results" data-stage="results" class="stage-ctrl-btn p-3.5 rounded-xl border-2 text-left transition bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-500">
+            <span class="block text-[11px] font-bold uppercase opacity-80">Stage 4</span>
+            <span class="block text-sm font-extrabold mt-0.5">Lock & Results</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Joined Count</p>
+          <p id="kpi-joined" class="text-3xl sm:text-4xl font-black text-slate-900 mt-1">0</p>
+          <p class="text-xs text-slate-400 mt-1">Connected students</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Submitted</p>
+          <p id="kpi-submitted" class="text-3xl sm:text-4xl font-black text-emerald-600 mt-1">0</p>
+          <p class="text-xs text-slate-400 mt-1">Completed recall</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Average Score</p>
+          <p id="kpi-avg" class="text-3xl sm:text-4xl font-black text-indigo-600 mt-1">0%</p>
+          <p id="kpi-avg-raw" class="text-xs text-slate-400 mt-1">0 / 15 avg items</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Highest Score</p>
+          <p id="kpi-top" class="text-3xl sm:text-4xl font-black text-violet-600 mt-1">0 / 15</p>
+          <p id="kpi-top-name" class="text-xs text-slate-400 mt-1 truncate">No submissions yet</p>
+        </div>
+      </div>
+
+      <!-- Live Lobby Badges Strip -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Live Joined Students (<span id="lobby-strip-count">0</span>)</span>
+          <span class="text-[11px] text-slate-400">Appears automatically as students scan & join</span>
+        </div>
+        <div id="lobby-badges-container" class="flex flex-wrap gap-2 max-h-24 overflow-y-auto">
+          <span class="text-xs text-slate-400 italic">No students joined yet. Click "Show QR Code" so the hall can scan!</span>
+        </div>
+      </div>
+
+      <!-- Main Grid: Config Panel (Left) + Leaderboard & Heatmap (Right) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Editable Master Object List & Settings -->
+        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-5">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h2 class="text-base font-bold text-slate-900">Round & Object Settings</h2>
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700">Live Edit</span>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Room Code</label>
+            <input id="cfg-room-code" type="text" value="HALL-101" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono font-bold uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Video Source</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="cfg-mode-demo" class="py-2 px-3 rounded-xl text-xs font-bold border-2 transition border-indigo-600 bg-indigo-50 text-indigo-700">
+                ⚡ Flashing Objects
+              </button>
+              <button type="button" id="cfg-mode-youtube" class="py-2 px-3 rounded-xl text-xs font-bold border-2 transition border-slate-200 bg-white text-slate-600">
+                ▶️ YouTube Video
+              </button>
+            </div>
+          </div>
+
+          <div id="cfg-youtube-wrap" class="hidden">
+            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">YouTube URL</label>
+            <input id="cfg-youtube-url" type="url" placeholder="https://www.youtube.com/watch?v=..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div id="cfg-flash-wrap">
+              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Flash Speed (s)</label>
+              <input id="cfg-flash-seconds" type="number" step="0.5" min="0.5" max="10" value="1.5" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Recall Timer (s)</label>
+              <input id="cfg-recall-seconds" type="number" min="15" max="300" value="60" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+
+          <!-- Add One Object Quick Bar -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-bold text-slate-700 uppercase tracking-wide">Master Object List</label>
+              <span id="cfg-object-count" class="text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">15 objects</span>
+            </div>
+            <div class="flex gap-2 mb-2">
+              <input id="cfg-quick-add-obj" type="text" placeholder="Add an object (e.g. lantern)" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button id="btn-quick-add-obj" type="button" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">+ Add</button>
+            </div>
+            <textarea id="cfg-object-list" rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="apple, clock, bicycle, ..."></textarea>
+            <p class="text-[11px] text-slate-400 mt-1">Comma-separated. Updates scoring, heatmap & flashing playback immediately.</p>
+          </div>
+
+          <button id="btn-save-config" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition shadow-sm">
+            Save & Push Settings Live
+          </button>
+        </div>
+
+        <!-- Leaderboard & Recall Heatmap -->
+        <div class="lg:col-span-8 space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Live Hall Leaderboard</h2>
+                <p class="text-xs text-slate-500">Click any student row to inspect matched, missed, and extra items.</p>
+              </div>
+              <span id="leaderboard-count-pill" class="self-start sm:self-auto text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1 rounded-full">0 records</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <th class="py-3 px-4">Student</th>
+                    <th class="py-3 px-4">Status</th>
+                    <th class="py-3 px-4">Score</th>
+                    <th class="py-3 px-4">Accuracy</th>
+                    <th class="py-3 px-4">Time</th>
+                    <th class="py-3 px-4 text-right">Details</th>
+                  </tr>
+                </thead>
+                <tbody id="leaderboard-tbody" class="divide-y divide-slate-100 text-sm">
+                  <tr>
+                    <td colspan="6" class="py-10 text-center text-slate-400 text-sm">
+                      Waiting for students to join room <span class="font-mono font-semibold text-slate-600">HALL-101</span>...
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+            <div class="mb-4">
+              <h2 class="text-base font-bold text-slate-900">Object-Level Recall Heatmap</h2>
+              <p class="text-xs text-slate-500">Which objects the assembly hall remembered most and least.</p>
+            </div>
+            <div id="heatmap-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-3"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STUDENT VIEW (MOBILE-FIRST) ==================== -->
+    <section id="view-student" class="hidden animate-fade-in max-w-lg mx-auto">
+
+      <!-- Step 0: Join Screen -->
+      <div id="student-step-join" class="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm">
+        <div class="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-2xl mb-4">🧠</div>
+        <h1 class="text-2xl sm:text-3xl font-black text-slate-900 mb-1">Join Memory Challenge</h1>
+        <p class="text-sm text-slate-600 mb-6">Enter your name and roll number to join the assembly hall.</p>
+        <form id="student-join-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Full Name</label>
+            <input id="stu-name" type="text" required placeholder="e.g. Priya Sharma" class="w-full px-4 py-3.5 rounded-xl border border-slate-300 text-base focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Roll Number</label>
+              <input id="stu-roll" type="text" required placeholder="e.g. 42" class="w-full px-4 py-3.5 rounded-xl border border-slate-300 text-base focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Room Code</label>
+              <input id="stu-room" type="text" required value="HALL-101" class="w-full px-4 py-3.5 rounded-xl border border-slate-300 text-base font-mono font-bold uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+          <button type="submit" class="w-full py-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-base shadow-sm transition mt-2">
+            Join Game →
+          </button>
+        </form>
+      </div>
+
+      <!-- Stage 1: Lobby Waiting Screen -->
+      <div id="student-step-lobby" class="hidden bg-white rounded-3xl border border-slate-200 p-8 shadow-sm text-center">
+        <div class="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-3xl mx-auto mb-4 animate-pulse-soft">✅</div>
+        <span class="inline-block px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold uppercase tracking-wider mb-3">
+          Stage 1 · Lobby
+        </span>
+        <h2 class="text-2xl font-black text-slate-900 mb-2">You're in, <span id="lobby-student-name"></span>!</h2>
+        <p class="text-sm text-slate-600 mb-6">Look at the big screen — waiting for the host to start the round...</p>
+        <div class="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-slate-100 border border-slate-200 text-sm font-bold text-slate-800">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse-soft"></span>
+          <span id="stu-lobby-count">1</span> students in hall
+        </div>
+      </div>
+
+      <!-- Stage 2: Watch on Big Screen -->
+      <div id="student-step-watch" class="hidden bg-white rounded-3xl border border-slate-200 p-7 shadow-sm text-center space-y-5">
+        <div class="w-16 h-16 rounded-2xl bg-violet-100 text-violet-600 flex items-center justify-center text-3xl mx-auto">👀</div>
+        <span class="inline-block px-3 py-1 rounded-full bg-violet-50 text-violet-700 text-xs font-bold uppercase tracking-wider">
+          Stage 2 · Watch
+        </span>
+        <h2 class="text-2xl font-black text-slate-900">Eyes on the Big Screen!</h2>
+        <p class="text-sm text-slate-600">
+          The video is playing on the projector. Remember as many objects as you can — your typing box will unlock automatically when the host starts Stage 3.
+        </p>
+
+        <!-- Optional Phone View Toggle -->
+        <div class="pt-3 border-t border-slate-100">
+          <button id="btn-toggle-phone-video" type="button" class="text-xs font-bold text-indigo-600 hover:text-indigo-800 underline">
+            Want to also view the flashing objects on your phone? Tap here
+          </button>
+          <div id="stu-optional-player" class="hidden mt-4 p-5 rounded-2xl bg-slate-900 text-white">
+            <div id="stu-flash-emoji" class="text-6xl mb-2">🍎</div>
+            <div id="stu-flash-label" class="text-xl font-bold">Ready</div>
+            <button id="btn-stu-start-flash" type="button" class="mt-4 px-5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-xs font-bold">Play on Phone ▶</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stage 3: Recall Input -->
+      <div id="student-step-recall" class="hidden bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Stage 3 · Recall Now!</span>
+            <h2 class="text-xl font-black text-slate-900">Write Every Object!</h2>
+          </div>
+          <div class="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-slate-900 text-white font-mono text-lg font-bold">
+            <span>⏱️</span>
+            <span id="recall-timer-display">01:00</span>
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-500">Type one object & tap <b>Add</b> (or Enter), or paste a comma-separated list.</p>
+
+        <div class="flex gap-2">
+          <input id="recall-input" type="text" placeholder="Type object..." class="flex-1 px-4 py-3.5 rounded-xl border-2 border-indigo-200 focus:border-indigo-600 focus:outline-none text-base font-medium" autocomplete="off" />
+          <button id="btn-add-recall-item" type="button" class="px-5 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition shrink-0">
+            Add
+          </button>
+        </div>
+
+        <div class="min-h-[120px] p-4 rounded-2xl bg-slate-50 border border-slate-200">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase text-slate-500">Your Recalled Items</span>
+            <span id="recall-chip-count" class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full">0 items</span>
+          </div>
+          <div id="recall-chips-container" class="flex flex-wrap gap-2">
+            <span class="text-xs text-slate-400 italic">No items added yet...</span>
+          </div>
+        </div>
+
+        <button id="btn-submit-recall" class="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-base shadow-sm transition">
+          Submit Answers ✓
+        </button>
+      </div>
+
+      <!-- Stage 4: Results Screen -->
+      <div id="student-step-result" class="hidden bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm text-center space-y-5">
+        <div class="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-3xl mx-auto">🎉</div>
+        <div>
+          <span class="inline-block px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold mb-2">
+            Score Synced to Big Screen
+          </span>
+          <h2 class="text-2xl font-black text-slate-900">Great Job, <span id="result-student-name"></span>!</h2>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="p-3.5 rounded-2xl bg-indigo-50 border border-indigo-100">
+            <p class="text-[10px] font-bold uppercase text-indigo-600">Score</p>
+            <p id="result-score" class="text-xl font-black text-indigo-900 mt-0.5">0 / 15</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-100">
+            <p class="text-[10px] font-bold uppercase text-emerald-600">Accuracy</p>
+            <p id="result-accuracy" class="text-xl font-black text-emerald-900 mt-0.5">0%</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+            <p class="text-[10px] font-bold uppercase text-slate-600">Time</p>
+            <p id="result-time" class="text-xl font-black text-slate-900 mt-0.5">0s</p>
+          </div>
+        </div>
+
+        <div class="text-left space-y-4 border-t border-slate-100 pt-5">
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-2">✓ Matched Objects</h3>
+            <div id="result-matched-tags" class="flex flex-wrap gap-2"></div>
+          </div>
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-rose-700 mb-2">• Missed Objects</h3>
+            <div id="result-missed-tags" class="flex flex-wrap gap-2"></div>
+          </div>
+          <div id="result-extra-wrap" class="hidden">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">✕ Extra / Unmatched</h3>
+            <div id="result-extra-tags" class="flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Firebase + BroadcastChannel Fallback Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'memory-challenge-hall';
+    let firebaseConfig = null;
+    try {
+      firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+    } catch (e) {
+      firebaseConfig = null;
+    }
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let unsubSession = null;
+    let unsubSubmissions = null;
+    // Clean BroadcastChannel fallback for multi-tab local preview
+    const localBus = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('memory_challenge_hall_bus') : null;
+
+    // 15 Default Everyday Objects with Emojis
+    const EMOJI_MAP = {
+      apple: '🍎', clock: '⏰', bicycle: '🚲', camera: '📷', guitar: '🎸',
+      compass: '🧭', lantern: '🏮', umbrella: '☂️', key: '🔑', book: '📚',
+      glasses: '👓', rocket: '🚀', watch: '⌚', scissors: '✂️', pencil: '✏️',
+      car: '🚗', tree: '🌳', star: '⭐', phone: '📱', cup: '☕', hat: '🎩',
+      ball: '⚽', lamp: '💡', chair: '🪑', boat: '⛵', plane: '✈️',
+      dog: '🐶', cat: '🐱', sun: '☀️', moon: '🌙', house: '🏠',
+      flower: '🌸', crown: '👑', bell: '🔔', gift: '🎁', balloon: '🎈'
+    };
+
+    const DEFAULT_CONFIG = {
+      roomCode: 'HALL-101',
+      stage: 'lobby', // 'lobby' | 'watch' | 'recall' | 'results'
+      mode: 'demo',   // 'demo' | 'youtube'
+      youtubeUrl: '',
+      flashSeconds: 1.5,
+      recallSeconds: 60,
+      masterObjects: [
+        'apple', 'clock', 'bicycle', 'camera', 'guitar',
+        'compass', 'lantern', 'umbrella', 'key', 'book',
+        'glasses', 'rocket', 'watch', 'scissors', 'pencil'
+      ],
+      updatedAt: Date.now()
+    };
+
+    let currentConfig = { ...DEFAULT_CONFIG };
+    let allSubmissions = [];
+    let isTeacherUnlocked = false;
+    let qrInstance = null;
+    let customQrUrl = '';
+    let projectorFlashInterval = null;
+    let studentPhoneFlashInterval = null;
+
+    let studentState = {
+      docId: null,
+      joined: false,
+      submitted: false,
+      name: '',
+      roll: '',
+      roomCode: 'HALL-101',
+      recalledItems: [],
+      recallStartTime: null,
+      timerInterval: null
+    };
+
+    // ==================== HELPERS ====================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        warning: 'bg-amber-500 text-white border-amber-400',
+        error: 'bg-rose-600 text-white border-rose-500'
+      };
+      const t = document.createElement('div');
+      t.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-sm font-semibold animate-fade-in ${colors[type] || colors.info}`;
+      t.textContent = message;
+      container.appendChild(t);
+      setTimeout(() => {
+        t.style.opacity = '0';
+        t.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => t.remove(), 250);
+      }, 3000);
+    }
+
+    function showConfirm(title, message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirm-modal');
+        document.getElementById('confirm-modal-title').textContent = title;
+        document.getElementById('confirm-modal-message').textContent = message;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        const cancelBtn = document.getElementById('confirm-modal-cancel');
+        const okBtn = document.getElementById('confirm-modal-ok');
+        const cleanup = (res) => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          cancelBtn.removeEventListener('click', onCancel);
+          okBtn.removeEventListener('click', onOk);
+          resolve(res);
+        };
+        const onCancel = () => cleanup(false);
+        const onOk = () => cleanup(true);
+        cancelBtn.addEventListener('click', onCancel);
+        okBtn.addEventListener('click', onOk);
+      });
+    }
+
+    function normalizeWord(w) {
+      return (w || '').toLowerCase().trim().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ');
+    }
+
+    function wordsMatch(a, b) {
+      const na = normalizeWord(a);
+      const nb = normalizeWord(b);
+      if (!na || !nb) return false;
+      if (na === nb) return true;
+      if (na.length > 3 && na.endsWith('s') && na.slice(0, -1) === nb) return true;
+      if (nb.length > 3 && nb.endsWith('s') && nb.slice(0, -1) === na) return true;
+      return false;
+    }
+
+    function parseObjectList(raw) {
+      const seen = new Set();
+      return raw.split(/[\n,]+/).map(s => s.trim()).filter(s => {
+        const n = normalizeWord(s);
+        if (!n || seen.has(n)) return false;
+        seen.add(n);
+        return true;
+      });
+    }
+
+    function getYouTubeEmbedUrl(url) {
+      if (!url) return '';
+      try {
+        const u = new URL(url.trim());
+        let id = '';
+        if (u.hostname.includes('youtu.be')) id = u.pathname.slice(1);
+        else if (u.searchParams.has('v')) id = u.searchParams.get('v');
+        else if (u.pathname.includes('/embed/')) id = u.pathname.split('/embed/')[1];
+        return id ? `https://www.youtube.com/embed/${id.split('&')[0]}?rel=0` : '';
+      } catch {
+        return '';
+      }
+    }
+
+    function scoreSubmission(recalledList, masterList) {
+      const matched = [];
+      const missed = [];
+      const matchedNorms = new Set();
+      const extra = [];
+      const seen = new Set();
+
+      for (const item of recalledList) {
+        const norm = normalizeWord(item);
+        if (!norm || seen.has(norm)) continue;
+        seen.add(norm);
+        const found = masterList.find(m => wordsMatch(item, m));
+        if (found) {
+          const mn = normalizeWord(found);
+          if (!matchedNorms.has(mn)) {
+            matchedNorms.add(mn);
+            matched.push(found);
+          }
+        } else {
+          extra.push(item.trim());
+        }
+      }
+      for (const m of masterList) {
+        if (!matchedNorms.has(normalizeWord(m))) missed.push(m);
+      }
+      const accuracy = masterList.length ? Math.round((matched.length / masterList.length) * 100) : 0;
+      return { matched, missed, extra, accuracy };
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // ==================== VIEWS & ROUTING ====================
+    function showView(view) {
+      ['landing', 'teacher', 'student'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view);
+      });
+      const stuBtn = document.getElementById('switch-student-btn');
+      const teaBtn = document.getElementById('switch-teacher-btn');
+      if (view === 'teacher') {
+        teaBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm';
+        stuBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+      } else {
+        stuBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm';
+        teaBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+      }
+    }
+
+    function requestTeacherView() {
+      if (isTeacherUnlocked) { showView('teacher'); return; }
+      const modal = document.getElementById('teacher-auth-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('teacher-code-input').focus();
+    }
+
+    function showStudentStep(step) {
+      ['join', 'lobby', 'watch', 'recall', 'result'].forEach(s => {
+        document.getElementById(`student-step-${s}`).classList.toggle('hidden', s !== step);
+      });
+    }
+
+    // React to Teacher's Stage Control in real time on Student's Phone
+    function applyStageToStudent() {
+      if (!studentState.joined) return;
+      const stage = currentConfig.stage || 'lobby';
+
+      if (stage === 'lobby') {
+        showStudentStep('lobby');
+        document.getElementById('lobby-student-name').textContent = studentState.name;
+        document.getElementById('stu-lobby-count').textContent = Math.max(1, allSubmissions.length);
+      } else if (stage === 'watch') {
+        if (!studentState.submitted) {
+          showStudentStep('watch');
+        }
+      } else if (stage === 'recall') {
+        if (!studentState.submitted) {
+          enterStudentRecallStage();
+        }
+      } else if (stage === 'results') {
+        if (!studentState.submitted) {
+          submitStudentRecall(true);
+        } else {
+          showStudentStep('result');
+        }
+      }
+    }
+
+    // ==================== SYNC: FIRESTORE + BROADCAST FALLBACK ====================
+    async function initSync() {
+      const dot = document.getElementById('auth-status-dot');
+      const txt = document.getElementById('auth-status-text');
+
+      if (localBus) {
+        localBus.onmessage = (e) => {
+          const msg = e.data;
+          if (!msg) return;
+          if (msg.type === 'CONFIG') {
+            currentConfig = { ...DEFAULT_CONFIG, ...msg.payload };
+            syncConfigToUI();
+            renderTeacherDashboard();
+            applyStageToStudent();
+          } else if (msg.type === 'SUBMISSION') {
+            const idx = allSubmissions.findIndex(s => s.id === msg.payload.id);
+            if (idx >= 0) allSubmissions[idx] = msg.payload;
+            else allSubmissions.push(msg.payload);
+            sortSubmissions();
+            renderTeacherDashboard();
+            document.getElementById('stu-lobby-count').textContent = Math.max(1, allSubmissions.length);
+          } else if (msg.type === 'RESET') {
+            allSubmissions = [];
+            renderTeacherDashboard();
+          }
+        };
+      }
+
+      if (!firebaseConfig) {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+        txt.textContent = 'Local preview mode active (multi-tab sync ready)';
+        document.getElementById('sync-mode-label').textContent = 'Local Preview';
+        renderTeacherDashboard();
+        return;
+      }
+
+      try {
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        currentUser = auth.currentUser;
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        txt.textContent = 'Real-time Firebase cloud sync connected';
+        document.getElementById('sync-mode-label').textContent = 'Firebase Live';
+        subscribeToRoom(currentConfig.roomCode);
+      } catch (err) {
+        console.error('Firebase error:', err);
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+        txt.textContent = 'Using local sync fallback';
+        document.getElementById('sync-mode-label').textContent = 'Local Fallback';
+      }
+    }
+
+    function sortSubmissions() {
+      allSubmissions.sort((a, b) => {
+        if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
+        const rank = { submitted: 3, typing: 2, waiting: 1 };
+        return (rank[b.status] || 0) - (rank[a.status] || 0);
+      });
+    }
+
+    function subscribeToRoom(roomCode) {
+      const cleanRoom = (roomCode || 'HALL-101').toUpperCase().trim();
+      currentConfig.roomCode = cleanRoom;
+      document.getElementById('header-room-code').textContent = cleanRoom;
+      document.getElementById('teacher-display-room-code').textContent = cleanRoom;
+      document.getElementById('qr-room-label').textContent = cleanRoom;
+      document.getElementById('cfg-room-code').value = cleanRoom;
+      document.getElementById('stu-room').value = cleanRoom;
+
+      if (!db || !currentUser) return;
+      if (unsubSession) unsubSession();
+      if (unsubSubmissions) unsubSubmissions();
+
+      const sessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'memory_sessions', cleanRoom);
+      unsubSession = onSnapshot(sessionRef, (snap) => {
+        if (snap.exists()) {
+          currentConfig = { ...DEFAULT_CONFIG, ...snap.data(), roomCode: cleanRoom };
+          syncConfigToUI();
+          renderTeacherDashboard();
+          applyStageToStudent();
+        }
+      }, (err) => console.error('Session snapshot error:', err));
+
+      const subsRef = collection(db, 'artifacts', appId, 'public', 'data', 'memory_submissions');
+      unsubSubmissions = onSnapshot(subsRef, (snap) => {
+        const list = [];
+        snap.forEach(d => {
+          const data = d.data();
+          if ((data.roomCode || '').toUpperCase() === cleanRoom) {
+            list.push({ id: d.id, ...data });
+          }
+        });
+        allSubmissions = list;
+        sortSubmissions();
+        renderTeacherDashboard();
+        document.getElementById('stu-lobby-count').textContent = Math.max(1, allSubmissions.length);
+      }, (err) => console.error('Submissions snapshot error:', err));
+    }
+
+    async function pushConfig(overrides = {}) {
+      currentConfig = { ...currentConfig, ...overrides, updatedAt: Date.now() };
+      syncConfigToUI();
+      renderTeacherDashboard();
+      if (localBus) localBus.postMessage({ type: 'CONFIG', payload: currentConfig });
+
+      if (db && currentUser) {
+        try {
+          const sessionRef = doc(db, 'artifacts', appId, 'public', 'data', 'memory_sessions', currentConfig.roomCode);
+          await setDoc(sessionRef, currentConfig);
+        } catch (err) {
+          console.error('Save config error:', err);
+          showToast('Error syncing settings to cloud.', 'error');
+        }
+      }
+    }
+
+    async function upsertStudentSubmission(payload) {
+      if (!studentState.docId) return;
+      const full = {
+        id: studentState.docId,
+        roomCode: studentState.roomCode,
+        name: studentState.name,
+        roll: studentState.roll,
+        ...payload,
+        updatedAt: Date.now()
+      };
+      const idx = allSubmissions.findIndex(s => s.id === full.id);
+      if (idx >= 0) allSubmissions[idx] = full;
+      else allSubmissions.push(full);
+      sortSubmissions();
+      renderTeacherDashboard();
+      if (localBus) localBus.postMessage({ type: 'SUBMISSION', payload: full });
+
+      if (db && currentUser) {
+        try {
+          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'memory_submissions', full.id);
+          await setDoc(ref, full, { merge: true });
+        } catch (err) {
+          console.error('Submission error:', err);
+        }
+      }
+    }
+
+    // ==================== QR CODE MODAL ====================
+    function getDefaultStudentUrl() {
+      const base = window.location.href.split('?')[0].split('#')[0];
+      return `${base}?role=student&room=${encodeURIComponent(currentConfig.roomCode)}`;
+    }
+
+    function renderQRCode(urlText) {
+      const container = document.getElementById('qrcode-container');
+      container.innerHTML = '';
+      try {
+        qrInstance = new QRCode(container, {
+          text: urlText,
+          width: 230,
+          height: 230,
+          colorDark: '#0f172a',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.H
+        });
+      } catch (e) {
+        container.innerHTML = `<p class="text-xs text-rose-500">QR library unavailable</p>`;
+      }
+    }
+
+    function openQrModal() {
+      const url = customQrUrl || getDefaultStudentUrl();
+      document.getElementById('qr-url-input').value = url;
+      document.getElementById('qr-room-label').textContent = currentConfig.roomCode;
+      document.getElementById('qr-live-joined').textContent = allSubmissions.length;
+      renderQRCode(url);
+      const modal = document.getElementById('qr-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    // ==================== BIG SCREEN PROJECTOR PLAYBACK ====================
+    function openBigScreenPlayback() {
+      pushConfig({ stage: 'watch' });
+      const modal = document.getElementById('projector-playback-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const isYoutube = currentConfig.mode === 'youtube' && getYouTubeEmbedUrl(currentConfig.youtubeUrl);
+      document.getElementById('proj-flash-wrap').classList.toggle('hidden', isYoutube);
+      document.getElementById('proj-youtube-wrap').classList.toggle('hidden', !isYoutube);
+      document.getElementById('projector-mode-label').textContent = isYoutube ? 'YouTube Video' : 'Flashing Objects';
+
+      if (isYoutube) {
+        document.getElementById('proj-youtube-iframe').src = getYouTubeEmbedUrl(currentConfig.youtubeUrl);
+      } else {
+        document.getElementById('proj-flash-ready').classList.remove('hidden');
+        document.getElementById('proj-flash-active').classList.add('hidden');
+        document.getElementById('proj-flash-done').classList.add('hidden');
+        document.getElementById('proj-total-count').textContent = currentConfig.masterObjects.length;
+        document.getElementById('proj-duration-label').textContent = `${currentConfig.flashSeconds}s`;
+      }
+    }
+
+    function startProjectorFlash() {
+      const items = currentConfig.masterObjects || [];
+      if (!items.length) return;
+      document.getElementById('proj-flash-ready').classList.add('hidden');
+      document.getElementById('proj-flash-done').classList.add('hidden');
+      document.getElementById('proj-flash-active').classList.remove('hidden');
+
+      let i = 0;
+      const ms = Math.max(500, (Number(currentConfig.flashSeconds) || 1.5) * 1000);
+      const showItem = (idx) => {
+        const word = items[idx];
+        const emEl = document.getElementById('proj-flash-emoji');
+        const lbEl = document.getElementById('proj-flash-label');
+        emEl.style.animation = 'none'; lbEl.style.animation = 'none';
+        void emEl.offsetWidth;
+        emEl.style.animation = ''; lbEl.style.animation = '';
+        emEl.textContent = EMOJI_MAP[normalizeWord(word)] || '✨';
+        lbEl.textContent = word.charAt(0).toUpperCase() + word.slice(1);
+        document.getElementById('proj-flash-counter').textContent = `${idx + 1} / ${items.length}`;
+        document.getElementById('proj-flash-bar').style.width = `${Math.round(((idx + 1) / items.length) * 100)}%`;
+      };
+
+      showItem(0);
+      if (projectorFlashInterval) clearInterval(projectorFlashInterval);
+      projectorFlashInterval = setInterval(() => {
+        i += 1;
+        if (i >= items.length) {
+          clearInterval(projectorFlashInterval);
+          document.getElementById('proj-flash-active').classList.add('hidden');
+          document.getElementById('proj-flash-done').classList.remove('hidden');
+        } else {
+          showItem(i);
+        }
+      }, ms);
+    }
+
+    function closeBigScreenPlayback() {
+      if (projectorFlashInterval) clearInterval(projectorFlashInterval);
+      document.getElementById('proj-youtube-iframe').src = '';
+      document.getElementById('projector-playback-modal').classList.add('hidden');
+      document.getElementById('projector-playback-modal').classList.remove('flex');
+    }
+
+    // ==================== TEACHER UI RENDERING ====================
+    function syncConfigToUI() {
+      document.getElementById('cfg-room-code').value = currentConfig.roomCode;
+      document.getElementById('cfg-youtube-url').value = currentConfig.youtubeUrl || '';
+      document.getElementById('cfg-flash-seconds').value = currentConfig.flashSeconds || 1.5;
+      document.getElementById('cfg-recall-seconds').value = currentConfig.recallSeconds || 60;
+      document.getElementById('cfg-object-list').value = (currentConfig.masterObjects || []).join(', ');
+      document.getElementById('cfg-object-count').textContent = `${(currentConfig.masterObjects || []).length} objects`;
+
+      const isYt = currentConfig.mode === 'youtube';
+      document.getElementById('cfg-youtube-wrap').classList.toggle('hidden', !isYt);
+      document.getElementById('cfg-flash-wrap').classList.toggle('hidden', isYt);
+      document.getElementById('cfg-mode-demo').className = isYt
+        ? 'py-2 px-3 rounded-xl text-xs font-bold border-2 transition border-slate-200 bg-white text-slate-600'
+        : 'py-2 px-3 rounded-xl text-xs font-bold border-2 transition border-indigo-600 bg-indigo-50 text-indigo-700';
+      document.getElementById('cfg-mode-youtube').className = isYt
+        ? 'py-2 px-3 rounded-xl text-xs font-bold border-2 transition border-indigo-600 bg-indigo-50 text-indigo-700'
+        : 'py-2 px-3 rounded-xl text-xs font-bold border-2 transition border-slate-200 bg-white text-slate-600';
+
+      const stageLabels = {
+        lobby: 'Stage 1: Lobby Open',
+        watch: 'Stage 2: Watch Big Screen',
+        recall: 'Stage 3: Recall Unlocked',
+        results: 'Stage 4: Results Locked'
+      };
+      document.getElementById('teacher-stage-pill').textContent = stageLabels[currentConfig.stage] || stageLabels.lobby;
+
+      document.querySelectorAll('.stage-ctrl-btn').forEach(btn => {
+        const active = btn.getAttribute('data-stage') === currentConfig.stage;
+        btn.className = active
+          ? 'stage-ctrl-btn p-3.5 rounded-xl border-2 text-left transition bg-indigo-600 border-indigo-400 text-white shadow-lg'
+          : 'stage-ctrl-btn p-3.5 rounded-xl border-2 text-left transition bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-500';
+      });
+    }
+
+    function renderTeacherDashboard() {
+      const master = currentConfig.masterObjects || [];
+      const joined = allSubmissions.length;
+      const submitted = allSubmissions.filter(s => s.status === 'submitted');
+      const avgPct = submitted.length ? Math.round(submitted.reduce((a, b) => a + (b.accuracy || 0), 0) / submitted.length) : 0;
+      const avgRaw = submitted.length ? (submitted.reduce((a, b) => a + (b.score || 0), 0) / submitted.length).toFixed(1) : '0';
+      const top = submitted[0] || null;
+
+      document.getElementById('kpi-joined').textContent = joined;
+      document.getElementById('qr-live-joined').textContent = joined;
+      document.getElementById('lobby-strip-count').textContent = joined;
+      document.getElementById('kpi-submitted').textContent = submitted.length;
+      document.getElementById('kpi-avg').textContent = `${avgPct}%`;
+      document.getElementById('kpi-avg-raw').textContent = `${avgRaw} / ${master.length} avg items`;
+      document.getElementById('kpi-top').textContent = top ? `${top.score || 0} / ${master.length}` : `0 / ${master.length}`;
+      document.getElementById('kpi-top-name').textContent = top ? `${top.name} (Roll ${top.roll})` : 'No submissions yet';
+      document.getElementById('leaderboard-count-pill').textContent = `${joined} records`;
+
+      // Lobby Badges
+      const badges = document.getElementById('lobby-badges-container');
+      badges.innerHTML = joined === 0
+        ? '<span class="text-xs text-slate-400 italic">No students joined yet. Click "Show QR Code" so the hall can scan!</span>'
+        : allSubmissions.map(s => `
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
+              <span class="w-1.5 h-1.5 rounded-full ${s.status === 'submitted' ? 'bg-emerald-500' : s.status === 'typing' ? 'bg-amber-500' : 'bg-indigo-500'}"></span>
+              ${escapeHtml(s.name)} <span class="text-indigo-400 font-mono">#${escapeHtml(s.roll)}</span>
+            </span>
+          `).join('');
+
+      // Leaderboard Table
+      const tbody = document.getElementById('leaderboard-tbody');
+      if (joined === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400 text-sm">Waiting for students to join room <span class="font-mono font-semibold text-slate-600">${currentConfig.roomCode}</span>...</td></tr>`;
+      } else {
+        tbody.innerHTML = allSubmissions.map(s => {
+          const pill = {
+            waiting: '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">Waiting</span>',
+            typing: '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Typing...</span>',
+            submitted: '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Submitted</span>'
+          }[s.status] || '';
+          const matchedTags = (s.matched || []).map(w => `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-semibold">✓ ${escapeHtml(w)}</span>`).join('');
+          const missedTags = (s.missed || []).map(w => `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-xs font-semibold">• ${escapeHtml(w)}</span>`).join('');
+          const extraTags = (s.extra || []).map(w => `<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-xs font-medium">✕ ${escapeHtml(w)}</span>`).join('');
+          return `
+            <tr class="hover:bg-slate-50 transition cursor-pointer" onclick="document.getElementById('det-${s.id}').classList.toggle('hidden')">
+              <td class="py-3.5 px-4">
+                <div class="font-bold text-slate-900">${escapeHtml(s.name)}</div>
+                <div class="text-xs text-slate-500">Roll: ${escapeHtml(s.roll)}</div>
+              </td>
+              <td class="py-3.5 px-4">${pill}</td>
+              <td class="py-3.5 px-4 font-bold text-slate-900">${s.status === 'submitted' ? `${s.score || 0} / ${master.length}` : '—'}</td>
+              <td class="py-3.5 px-4 font-bold ${s.accuracy >= 70 ? 'text-emerald-600' : s.accuracy >= 40 ? 'text-amber-600' : 'text-rose-600'}">${s.status === 'submitted' ? `${s.accuracy || 0}%` : '—'}</td>
+              <td class="py-3.5 px-4 text-xs font-mono text-slate-600">${s.status === 'submitted' ? `${s.timeTaken || 0}s` : '—'}</td>
+              <td class="py-3.5 px-4 text-right text-xs font-bold text-indigo-600">Details ▾</td>
+            </tr>
+            <tr id="det-${s.id}" class="hidden bg-slate-50">
+              <td colspan="6" class="p-4 border-t border-slate-100">
+                ${s.status === 'submitted' ? `
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div><p class="font-bold text-emerald-700 uppercase mb-1">Matched</p><div class="flex flex-wrap gap-1">${matchedTags || 'None'}</div></div>
+                    <div><p class="font-bold text-rose-700 uppercase mb-1">Missed</p><div class="flex flex-wrap gap-1">${missedTags || 'None'}</div></div>
+                    <div><p class="font-bold text-slate-600 uppercase mb-1">Extra</p><div class="flex flex-wrap gap-1">${extraTags || 'None'}</div></div>
+                  </div>
+                ` : '<p class="text-xs text-slate-500 italic">Not submitted yet.</p>'}
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // Heatmap
+      document.getElementById('heatmap-container').innerHTML = master.map(obj => {
+        const norm = normalizeWord(obj);
+        const cnt = submitted.filter(s => (s.matched || []).some(m => normalizeWord(m) === norm)).length;
+        const pct = submitted.length ? Math.round((cnt / submitted.length) * 100) : 0;
+        const bar = pct >= 70 ? 'bg-emerald-500' : pct >= 40 ? 'bg-amber-500' : 'bg-indigo-500';
+        return `
+          <div>
+            <div class="flex items-center justify-between text-xs font-semibold mb-1">
+              <span class="capitalize text-slate-800">${EMOJI_MAP[norm] || '🔹'} ${escapeHtml(obj)}</span>
+              <span class="text-slate-500">${cnt}/${submitted.length} (${pct}%)</span>
+            </div>
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full ${bar} rounded-full transition-all duration-300" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==================== STUDENT RECALL STAGE ====================
+    function enterStudentRecallStage() {
+      if (!studentState.recallStartTime) {
+        studentState.recallStartTime = Date.now();
+        studentState.recalledItems = [];
+        renderStudentChips();
+        upsertStudentSubmission({ status: 'typing' });
+
+        let rem = Number(currentConfig.recallSeconds) || 60;
+        const timerEl = document.getElementById('recall-timer-display');
+        const draw = () => {
+          timerEl.textContent = `${String(Math.floor(rem / 60)).padStart(2, '0')}:${String(rem % 60).padStart(2, '0')}`;
+        };
+        draw();
+        if (studentState.timerInterval) clearInterval(studentState.timerInterval);
+        studentState.timerInterval = setInterval(() => {
+          rem -= 1;
+          draw();
+          if (rem <= 0) {
+            clearInterval(studentState.timerInterval);
+            submitStudentRecall(true);
+          }
+        }, 1000);
+      }
+      showStudentStep('recall');
+      document.getElementById('recall-input').focus();
+    }
+
+    function addStudentRecallItem() {
+      const input = document.getElementById('recall-input');
+      const raw = input.value.trim();
+      if (!raw) return;
+      raw.split(/[,]+/).map(s => s.trim()).filter(Boolean).forEach(p => {
+        if (!studentState.recalledItems.some(x => normalizeWord(x) === normalizeWord(p))) {
+          studentState.recalledItems.push(p);
+        }
+      });
+      input.value = '';
+      renderStudentChips();
+      input.focus();
+    }
+
+    function renderStudentChips() {
+      const c = document.getElementById('recall-chips-container');
+      document.getElementById('recall-chip-count').textContent = `${studentState.recalledItems.length} item${studentState.recalledItems.length === 1 ? '' : 's'}`;
+      if (studentState.recalledItems.length === 0) {
+        c.innerHTML = '<span class="text-xs text-slate-400 italic">No items added yet...</span>';
+        return;
+      }
+      c.innerHTML = studentState.recalledItems.map((item, i) => `
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-100 text-indigo-800 text-sm font-semibold">
+          ${escapeHtml(item)}
+          <button type="button" data-rm="${i}" class="w-4 h-4 rounded-full hover:bg-indigo-200 flex items-center justify-center font-bold leading-none">×</button>
+        </span>
+      `).join('');
+      c.querySelectorAll('[data-rm]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          studentState.recalledItems.splice(Number(btn.getAttribute('data-rm')), 1);
+          renderStudentChips();
+        });
+      });
+    }
+
+    async function submitStudentRecall(auto = false) {
+      if (studentState.submitted) return;
+      studentState.submitted = true;
+      if (studentState.timerInterval) clearInterval(studentState.timerInterval);
+      addStudentRecallItem();
+
+      const timeTaken = Math.max(1, Math.round((Date.now() - (studentState.recallStartTime || Date.now())) / 1000));
+      const master = currentConfig.masterObjects || [];
+      const res = scoreSubmission(studentState.recalledItems, master);
+
+      await upsertStudentSubmission({
+        status: 'submitted',
+        recalled: studentState.recalledItems,
+        matched: res.matched,
+        missed: res.missed,
+        extra: res.extra,
+        score: res.matched.length,
+        accuracy: res.accuracy,
+        timeTaken
+      });
+
+      document.getElementById('result-student-name').textContent = studentState.name;
+      document.getElementById('result-score').textContent = `${res.matched.length} / ${master.length}`;
+      document.getElementById('result-accuracy').textContent = `${res.accuracy}%`;
+      document.getElementById('result-time').textContent = `${timeTaken}s`;
+
+      document.getElementById('result-matched-tags').innerHTML = res.matched.length
+        ? res.matched.map(w => `<span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">✓ ${escapeHtml(w)}</span>`).join('')
+        : '<span class="text-xs text-slate-400">None</span>';
+      document.getElementById('result-missed-tags').innerHTML = res.missed.length
+        ? res.missed.map(w => `<span class="px-3 py-1 rounded-full bg-rose-100 text-rose-800 text-xs font-semibold">${escapeHtml(w)}</span>`).join('')
+        : '<span class="text-xs text-emerald-600 font-bold">Perfect score!</span>';
+
+      const exWrap = document.getElementById('result-extra-wrap');
+      if (res.extra.length) {
+        exWrap.classList.remove('hidden');
+        document.getElementById('result-extra-tags').innerHTML = res.extra.map(w => `<span class="px-3 py-1 rounded-full bg-slate-200 text-slate-700 text-xs font-semibold">${escapeHtml(w)}</span>`).join('');
+      } else {
+        exWrap.classList.add('hidden');
+      }
+
+      showStudentStep('result');
+      if (auto) showToast('Round locked — your answers were submitted!', 'info');
+      else showToast('Submitted to projector leaderboard!', 'success');
+    }
+
+    function exportCSV() {
+      if (!allSubmissions.length) { showToast('No records to export.', 'warning'); return; }
+      const headers = ['Name', 'Roll No', 'Status', 'Score', 'Total', 'Accuracy (%)', 'Time (s)', 'Matched', 'Missed', 'Extra'];
+      const rows = allSubmissions.map(s => [
+        `"${(s.name || '').replace(/"/g, '""')}"`, `"${(s.roll || '').replace(/"/g, '""')}"`, s.status || '',
+        s.score ?? '', currentConfig.masterObjects.length, s.accuracy ?? '', s.timeTaken ?? '',
+        `"${(s.matched || []).join(', ')}"`, `"${(s.missed || []).join(', ')}"`, `"${(s.extra || []).join(', ')}"`
+      ]);
+      const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      a.download = `memory-challenge-${currentConfig.roomCode}.csv`;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      showToast('CSV exported!', 'success');
+    }
+
+    // ==================== INIT & LISTENERS ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      syncConfigToUI();
+      renderTeacherDashboard();
+      initSync();
+
+      // Auto-open Student View if scanned via QR (?role=student&room=...)
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('room')) {
+        subscribeToRoom(params.get('room'));
+      }
+      if (params.get('role') === 'student') {
+        showView('student');
+        showStudentStep('join');
+      }
+
+      // Navigation
+      document.getElementById('nav-home-btn').addEventListener('click', () => showView('landing'));
+      document.getElementById('landing-student-btn').addEventListener('click', () => { showView('student'); showStudentStep('join'); });
+      document.getElementById('switch-student-btn').addEventListener('click', () => showView('student'));
+      document.getElementById('landing-teacher-btn').addEventListener('click', requestTeacherView);
+      document.getElementById('switch-teacher-btn').addEventListener('click', requestTeacherView);
+
+      // Auth modal
+      document.getElementById('teacher-auth-cancel').addEventListener('click', () => {
+        document.getElementById('teacher-auth-modal').classList.add('hidden');
+        document.getElementById('teacher-auth-modal').classList.remove('flex');
+      });
+      document.getElementById('teacher-auth-demo-btn').addEventListener('click', () => {
+        isTeacherUnlocked = true;
+        document.getElementById('teacher-auth-modal').classList.add('hidden');
+        document.getElementById('teacher-auth-modal').classList.remove('flex');
+        showView('teacher');
+      });
+      document.getElementById('teacher-auth-submit').addEventListener('click', () => {
+        const val = document.getElementById('teacher-code-input').value.trim().toUpperCase();
+        if (val === 'ADMIN' || val === '') {
+          isTeacherUnlocked = true;
+          document.getElementById('teacher-auth-modal').classList.add('hidden');
+          document.getElementById('teacher-auth-modal').classList.remove('flex');
+          showView('teacher');
+        } else {
+          showToast('Incorrect PIN (default: ADMIN)', 'error');
+        }
+      });
+
+      // QR Modal
+      document.getElementById('btn-show-qr').addEventListener('click', openQrModal);
+      document.getElementById('btn-close-qr').addEventListener('click', () => {
+        document.getElementById('qr-modal').classList.add('hidden');
+        document.getElementById('qr-modal').classList.remove('flex');
+      });
+      document.getElementById('btn-update-qr').addEventListener('click', () => {
+        const val = document.getElementById('qr-url-input').value.trim();
+        if (!val) return;
+        customQrUrl = val;
+        renderQRCode(val);
+        showToast('QR Code updated!', 'success');
+      });
+      document.getElementById('btn-copy-qr-url').addEventListener('click', () => {
+        const val = document.getElementById('qr-url-input').value.trim();
+        const ta = document.createElement('textarea');
+        ta.value = val; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+        showToast('Join link copied!', 'success');
+      });
+
+      // Stage Controls
+      document.querySelectorAll('.stage-ctrl-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const st = btn.getAttribute('data-stage');
+          pushConfig({ stage: st });
+          showToast(`Stage switched to: ${st.toUpperCase()}`, 'success');
+        });
+      });
+
+      // Big Screen Projector Playback
+      document.getElementById('btn-open-big-screen').addEventListener('click', openBigScreenPlayback);
+      document.getElementById('btn-close-projector-playback').addEventListener('click', closeBigScreenPlayback);
+      document.getElementById('btn-proj-start-flash').addEventListener('click', startProjectorFlash);
+      document.getElementById('btn-proj-replay').addEventListener('click', startProjectorFlash);
+      document.getElementById('btn-projector-unlock-recall').addEventListener('click', () => {
+        closeBigScreenPlayback();
+        pushConfig({ stage: 'recall' });
+        showToast('Recall unlocked on all phones!', 'success');
+      });
+      document.getElementById('btn-proj-done-unlock').addEventListener('click', () => {
+        closeBigScreenPlayback();
+        pushConfig({ stage: 'recall' });
+        showToast('Recall unlocked on all phones!', 'success');
+      });
+
+      // Config Editor
+      document.getElementById('cfg-mode-demo').addEventListener('click', () => { currentConfig.mode = 'demo'; syncConfigToUI(); });
+      document.getElementById('cfg-mode-youtube').addEventListener('click', () => { currentConfig.mode = 'youtube'; syncConfigToUI(); });
+      document.getElementById('cfg-object-list').addEventListener('input', (e) => {
+        document.getElementById('cfg-object-count').textContent = `${parseObjectList(e.target.value).length} objects`;
+      });
+      document.getElementById('btn-quick-add-obj').addEventListener('click', () => {
+        const inp = document.getElementById('cfg-quick-add-obj');
+        const val = inp.value.trim();
+        if (!val) return;
+        const ta = document.getElementById('cfg-object-list');
+        const list = parseObjectList(ta.value);
+        if (!list.some(x => normalizeWord(x) === normalizeWord(val))) list.push(val);
+        ta.value = list.join(', ');
+        document.getElementById('cfg-object-count').textContent = `${list.length} objects`;
+        inp.value = '';
+        pushConfig({ masterObjects: list });
+        showToast(`Added "${val}" to master list!`, 'success');
+      });
+      document.getElementById('btn-save-config').addEventListener('click', () => {
+        const newRoom = document.getElementById('cfg-room-code').value.trim().toUpperCase() || 'HALL-101';
+        const list = parseObjectList(document.getElementById('cfg-object-list').value);
+        if (!list.length) { showToast('Master list cannot be empty.', 'warning'); return; }
+        if (newRoom !== currentConfig.roomCode) subscribeToRoom(newRoom);
+        pushConfig({
+          roomCode: newRoom,
+          youtubeUrl: document.getElementById('cfg-youtube-url').value.trim(),
+          flashSeconds: parseFloat(document.getElementById('cfg-flash-seconds').value) || 1.5,
+          recallSeconds: parseInt(document.getElementById('cfg-recall-seconds').value, 10) || 60,
+          masterObjects: list
+        });
+        showToast('Settings pushed live!', 'success');
+      });
+
+      document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+      document.getElementById('btn-reset-session').addEventListener('click', async () => {
+        if (!(await showConfirm('Reset Round?', `Clear all student results for ${currentConfig.roomCode} and return to Lobby?`))) return;
+        const copy = [...allSubmissions];
+        allSubmissions = [];
+        renderTeacherDashboard();
+        if (localBus) localBus.postMessage({ type: 'RESET' });
+        if (db && currentUser) {
+          for (const s of copy) {
+            try { await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'memory_submissions', s.id)); } catch {}
+          }
+        }
+        pushConfig({ stage: 'lobby' });
+        showToast('Round reset and Lobby opened.', 'success');
+      });
+
+      // Student Join
+      document.getElementById('student-join-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        studentState.name = document.getElementById('stu-name').value.trim();
+        studentState.roll = document.getElementById('stu-roll').value.trim();
+        studentState.roomCode = (document.getElementById('stu-room').value.trim() || 'HALL-101').toUpperCase();
+        studentState.docId = `${studentState.roomCode}_${normalizeWord(studentState.roll)}_${Date.now()}`;
+        studentState.joined = true;
+        studentState.submitted = false;
+        studentState.recallStartTime = null;
+
+        if (studentState.roomCode !== currentConfig.roomCode) subscribeToRoom(studentState.roomCode);
+        await upsertStudentSubmission({ status: 'waiting', recalled: [], matched: [], missed: [], extra: [], score: 0, accuracy: 0, timeTaken: 0 });
+        applyStageToStudent();
+        showToast('Joined live session!', 'success');
+      });
+
+      // Optional phone video toggle
+      document.getElementById('btn-toggle-phone-video').addEventListener('click', () => {
+        document.getElementById('stu-optional-player').classList.toggle('hidden');
+      });
+      document.getElementById('btn-stu-start-flash').addEventListener('click', () => {
+        const items = currentConfig.masterObjects || [];
+        if (!items.length) return;
+        let i = 0;
+        const ms = Math.max(500, (Number(currentConfig.flashSeconds) || 1.5) * 1000);
+        const draw = (idx) => {
+          document.getElementById('stu-flash-emoji').textContent = EMOJI_MAP[normalizeWord(items[idx])] || '✨';
+          document.getElementById('stu-flash-label').textContent = items[idx];
+        };
+        draw(0);
+        if (studentPhoneFlashInterval) clearInterval(studentPhoneFlashInterval);
+        studentPhoneFlashInterval = setInterval(() => {
+          i += 1;
+          if (i >= items.length) {
+            clearInterval(studentPhoneFlashInterval);
+            document.getElementById('stu-flash-label').textContent = 'Done!';
+          } else {
+            draw(i);
+          }
+        }, ms);
+      });
+
+      // Recall Controls
+      document.getElementById('btn-add-recall-item').addEventListener('click', addStudentRecallItem);
+      document.getElementById('recall-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addStudentRecallItem(); }
+      });
+      document.getElementById('btn-submit-recall').addEventListener('click', () => submitStudentRecall(false));
+    });
+  </script>
+</body>
+</html>
